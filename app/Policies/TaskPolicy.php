@@ -4,7 +4,7 @@ namespace App\Policies;
 
 use App\Models\Task;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+//use Illuminate\Auth\Access\Response;
 
 class TaskPolicy
 {
@@ -13,6 +13,7 @@ class TaskPolicy
      */
     public function before(User $user)
     {
+        //dd($user->role);
         if ($user->role === 'admin') {
             return true;
         }

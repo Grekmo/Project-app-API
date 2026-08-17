@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Models\User;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use Doctrine\Common\Lexer\Token;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -32,6 +31,7 @@ class AuthController extends Controller
     */
     public function login(Request $request) 
     {
+        //dd('controller reached');
         $request->validate([
             'email' => 'required|string|email',
             'password' => 'required|string|min:6',
@@ -50,7 +50,7 @@ class AuthController extends Controller
             'message' => ' Login Successfully',
             'token' => $token,
             'user' => ['user_id' => $user->id, 'name' => $user->name, 'role' => $user->role]
-        ]);
+        ], 200);
     }
     public function logout(Request $request)
     {
@@ -61,14 +61,15 @@ class AuthController extends Controller
     }
     public function register(Request $request)
     {
+        
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'cin' => 'required|string|unique:users,cin',
             'email' => 'required|string|email|unique:users,email',
             'phone' => ['required', 'regex:/^0[0-9]{9}$/' ,'string', 'unique:users,phone'],
-            //'image' => 'nullable|image|mimies:jpg,jpeg,png|max:2040',
+            //'image' => 'nullable|image|mimes:jpg,jpeg,png|max:2040',
             'description' => 'required|string',
-            'password' => 'required|string|min:6|comfirmed',
+            'password' => 'required|string|min:6|confirmed',
         ]);
         /*  if ($request->hasFile('image')) {
                 $data['image'] = $request->file('image')->store('users','public');
@@ -76,7 +77,7 @@ class AuthController extends Controller
                 $data['image'] = null;
             }
         }*/
-        $data['password'] = Hash::make($request->password); // $data['password'] = Hash::make[$data->password];
+        $data['password'] = Hash::make($data['password']);  //$data['password'] = Hash::make($request->password);
         $data['role'] = 'employee';
         $user = User::create($data);
         $token = $user->createToken('user-token')->plainTextToken;

@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use App\Models\User;
+use App\Models\Project;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use SebastianBergmann\CodeCoverage\Report\Xml\Project;
 
 class Task extends Model
 {
@@ -16,6 +16,8 @@ class Task extends Model
         'description',
         'status',
         'end_date',
+        'project_id',
+        'assigned_to',
     ];
     protected $casts = [
         'end_date' => 'datetime',

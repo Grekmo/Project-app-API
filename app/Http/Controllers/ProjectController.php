@@ -16,36 +16,64 @@ class ProjectController extends Controller
     {
         $this->authorize('viewAny', Project::class);// LARAVEL Automatiquement kaymchi l ProjectPolicy function'viewAny
 
-        $projects = Project::with(['manager','tasks','employees'])->get();
+        if(auth()->user()->role === 'admin'){
+            $projects = Project::with(['manager','tasks','employees'])->get();
+        }
+        elseif(auth()->user()->role === 'manager'){
+            $projects = Project::where('manager_id',auth()->id())->with(['manager','tasks','employees'])->get();
+        }
+        else{
+            $projects = Project::whereHas('employees', function ($query) {
+                $query->where('id', auth()->user()->id);
+            })->with(['manager','tasks','employees'])->get();
+        }
         //$projects = Project::with(['tasks', 'employees', 'manager'])->get(); //tasks/employees/manager --> Relations f Project Model
-        if ($projects) {
-            return response()->json([
-                'status' => 200,
-                'projects' => $projects,
-            ], 200);
-        }else {
+        if ($projects->isEmpty()) {
             return response()->json([
                 'status' => 404,
                 'message' => 'No projects found',
             ], 404);
+        }else {
+            return response()->json([
+                'status' => 200,
+                'projects' => $projects,
+            ], 200);
         }
+
     }
     public function myProjects()
     {
-        $myProjects = Project::where('manager_id', auth()->id())->with(['tasks', 'employees', 'manager'])->get();
+        $manager = auth()->user();
+        $myProjects = Project::where('manager_id', $manager->id)->with(['tasks', 'employees', 'manager'])->get();
 
-        return response()->json([
-            'status' => 200,
-            'projects' => $myProjects
-        ]);     
         if ($myProjects->isEmpty()) {
             return response()->json([
                 'status' => 404,
                 'message' => 'No projects found',
             ], 404);
         }
+        return response()->json([
+            'status' => 200,
+            'projects' => $myProjects
+        ]);     
     }
-
+    public function employeeProjects()
+    {
+        $projects = Project::whereHas('employees', function ($query) {
+            $query->where('users.id', auth()->user()->id); // => where('user.id', auth()->id())  bjoj are the same
+        })->with(['tasks', 'employees', 'manager'])->get();
+         if ($projects->isEmpty()) {
+            return response()->json([
+                'status' => 404,
+                'message' => 'No projects found',
+            ], 404);
+        }else{
+            return response()->json([
+                'status' => 200,
+                'myProjects' => $projects
+            ]);
+        }
+    }
     /**
      * Show the form for creating a new resource.
      */
@@ -63,11 +91,13 @@ class ProjectController extends Controller
         
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'status' => 'required|in:to_do,in_progress,completed',
-            'description' => 'required|string',
+            //'status' => 'required|in:to_do,in_progress,completed',
+            'description' => 'required|string|max:1000',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
             'manager_id' => 'required|exists:users,id',
+            'employee_ids' => 'required|array',
+            'employee_ids.*' => 'exists:users,id',
         ]);
         if ($validator->fails()) {
             return response()->json([
@@ -77,12 +107,26 @@ class ProjectController extends Controller
         }else {
             $project = Project::create([
                 'name' => $request->name,
-                'status' => $request->status,
+                'status' => 'to_do', // 'status' => $request->status, kol Project ybda b to_do f status
                 'description' => $request->description,
                 'start_date' => $request->start_date,
                 'end_date' => $request->end_date,
                 'manager_id' => $request->manager_id,
             ]);
+            if ($request->has('employee_ids')) {
+                $project->employees()->sync($request->employee_ids);
+            }
+            system_log(
+                'created',
+                'Project',
+                $project->id,
+                'Created project: ' . $project->name,
+                [
+                    'project_id' => $project->id,
+                    'manager_id' => $project->manager_id,
+                    'employee_ids' => $request->employee_ids ?? [],
+                ]
+            );
         }
         if ($project) {
             return response()->json([
@@ -103,7 +147,8 @@ class ProjectController extends Controller
      */
     public function show(string $id)
     {
-        $project = Project::with(['tasks', 'employees', 'manager'])->find($id);
+        $project = Project::with(['tasks.employee', 'employees', 'manager'])->find($id); 
+        // 'tasks.employee' : Katjib tasks dyal had project w l kol task ja jib m3ah employee Relation li f Task Model 
 
         if ($project) {
             $this->authorize('view', $project);
@@ -124,18 +169,20 @@ class ProjectController extends Controller
      */
     public function edit(string $id)
     {
-        $project = Project::with(['tasks', 'employees', 'manager'])->find($id);
-        $this->authorize('update', $project);
-        if ($project) {
-            return response()->json([
-                'status' => 200,
-                'project' => $project,
-            ], 200);
-        }else {
+        $project = Project::with(['tasks.employee','employees','manager'])->find($id);
+        // 'tasks.employee' : Katjib tasks dyal had project w l kol task ja jib m3ah employee Relation li Task Model 
+
+        if(!$project) {
             return response()->json([
                 'status' => 404,
                 'message' => 'Project not found',
             ], 404);
+        }else {
+            $this->authorize('update', $project);
+            return response()->json([
+                'status' => 200,
+                'project' => $project,
+            ], 200);
         }
     }
     /**
@@ -149,17 +196,30 @@ class ProjectController extends Controller
             $validator = Validator::make($request->all(), [
                 'name' => 'required|string|max:255',
                 'status' => 'required|in:to_do,in_progress,completed',
-                'description' => 'required|string',
+                'description' => 'required|string|max:1000',
                 'start_date' => 'required|date',
                 'end_date' => 'required|date|after_or_equal:start_date',
                 'manager_id' => 'required|exists:users,id',
+                'employee_ids' => 'required|array',
+                'employee_ids.*' => 'exists:users,id',
             ]);
             if ($validator->fails()) {
                 return response()->json([
                     'status' => 422,
                     'errors' => $validator->errors(),
                 ], 422);
-            }else {
+            }else { //SYSTEM LOG    
+                $oldData = $project->only([
+                    'name',
+                    'status',
+                    'description',
+                    'start_date',
+                    'end_date',
+                    'manager_id',
+                    'employee_ids' => $project->employees()->pluck('id')->toArray(),
+                ]);
+                $oldData['employee_ids'] = $project->employees()->pluck('id')->toArray(); // Katjib l ids dyal employees li m3a had project
+
                 $project->update([
                     'name' => $request->name,
                     'status' => $request->status,
@@ -168,6 +228,29 @@ class ProjectController extends Controller
                     'end_date' => $request->end_date,
                     'manager_id' => $request->manager_id,
                 ]);
+                if ($request->has('employee_ids')) {
+                    $project->employees()->sync($request->employee_ids);
+                }
+                $newData = $project->only([
+                    'name',
+                    'status',
+                    'description',
+                    'start_date',
+                    'end_date',
+                    'manager_id',
+                ]);
+                $newData['employee_ids'] = $project->employees()->pluck('id')->toArray();
+
+                system_log(
+                    'updated',
+                    'Project',
+                    $project->id,
+                    'Updated project: ' . $project->name,
+                    [
+                        'old' => $oldData,
+                        'new' => $newData,
+                    ]
+                );
                 return response()->json([
                     'status' => 200,
                     'message' => 'project updated successfully',
@@ -180,8 +263,8 @@ class ProjectController extends Controller
                 'status' => 'required|in:to_do,in_progress,completed',
                 'description' => 'required|string',
                 //PARITE EMPLOYEE
-                'employees' => 'required|array', // Exemple  : "employees": [3, 5, 8]
-                'employees.*' => 'required|exists:users,id', // .* : Every element in the array must be a valid user id
+                'employee_ids' => 'required|array', // Exemple  : "employees": [3, 5, 8]
+                'employee_ids.*' => 'required|exists:users,id', // .* : Every element in the array must be a valid user id
             ]);
             if ($validator->fails()) {
                 return response()->json([
@@ -189,16 +272,38 @@ class ProjectController extends Controller
                     'errors' => $validator->errors(),
                 ], 422);
             }else{
+                $oldData = $project->only([
+                    'status',
+                    'description',
+                ]);
+                $oldData['employee_ids'] = $project->employees()->pluck('id')->toArray();
+
                 $project->update([
                     'status' => $request->status,
                     'description' => $request->description,
                 ]);
-                if ($request->has('employees')) { //$project->employees() = REALTION F PROJECT MODEL
-                    $project->employees()->sync($request->employees); 
+                if ($request->has('employee_ids')) { //$project->employees() = REALTION F PROJECT MODEL
+                    $project->employees()->sync($request->employee_ids); 
                     /*$project->employees()->sync([2,4,5]); = Function katkhli ghir l employee li 3endhom par example 
                         ID(2,4,5) lier m3a had l project / sync : katzid / katmsse7 / katkhli l users li khass 
                     */
                 }
+                $newData = $project->only([
+                    'status',
+                    'description',
+                ]);
+                $newData['employee_ids'] = $project->employees()->pluck('id')->toArray();
+                
+                system_log(
+                    'updated',
+                    'Project',
+                    $project->id,
+                    'Updated project: ' . $project->name,
+                    [
+                        'old' => $oldData,
+                        'new' => $newData,
+                    ]
+                );
                 return response()->json([
                     'status' => 200,
                     'message' => 'project updated successfully',
@@ -216,9 +321,20 @@ class ProjectController extends Controller
      */
     public function destroy(string $id)
     {
-        $this->authorize('delete', Project::class);
         $project = Project::find($id);
         if ($project) {
+            $this->authorize('delete', $project);
+            system_log(
+                'deleted',
+                'Project',
+                $project->id,
+                'Deleted project: ' . $project->name,
+                [
+                    'status' => $project->status,
+                    'manager_id' => $project->manager_id,
+                    'employee_ids' => $project->employees()->pluck('id')->toArray(),
+                ]
+            );
             $project->delete();
             return response()->json([
                 'status' => 200,
@@ -227,7 +343,7 @@ class ProjectController extends Controller
         }else {
             return response()->json([
                 'status' => 404,
-                'message' => 'Project Not Found',
+                'message' => 'Project not found',
             ], 404);
         }
     }

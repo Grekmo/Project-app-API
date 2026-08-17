@@ -18,7 +18,7 @@ class RoleMiddleware
         return $next($request);
     }*/
 
-    public function handle($request, Closure $next, ...$roles)
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         // user()->role = l user lidayer login -> chno howa role daylo,  MATALAN (employee)
         // $roles = [employee/admin/manager]  /  in_array($role, $roles) = check if $role is in $roles
@@ -28,7 +28,14 @@ class RoleMiddleware
             ], 403);
         }
         return $next($request);
+        
+        /*if (in_array($request->user()->role, $roles)) {
+            return $next($request);
+        }
+        return response()->json([
+            'message' => 'You Cant Access, Unauthorized'
+        ], 403);*/
     }
-    //example : in_array('admin', ['admin', 'manager']);  true /  in_array('employee', ['admin', 'manager']); // false
+    //example : in_array('admin', ['admin', 'manager']);  true /  in_array('employee', ['admin', 'manager']); // false + (!) false = true
 
 }

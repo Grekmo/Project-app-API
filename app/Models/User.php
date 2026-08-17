@@ -51,6 +51,10 @@ class User extends Authenticatable
         'password' => 'hashed',
     ];
 
+    /*public function managedProjects(){
+        return $this->hasMany(Project::class, 'manager_id'); //SHOW USERS manager ybano les projects li howa fihom manager
+    }*/
+    
     public function projects() {
         return $this->belongsToMany(Project::class, 'project_user', 'user_id', 'project_id');
     }

@@ -4,7 +4,7 @@ namespace App\Policies;
 
 use App\Models\Project;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+//use Illuminate\Auth\Access\Response;
 
 class ProjectPolicy
 {
@@ -21,8 +21,9 @@ class ProjectPolicy
     public function viewAny(User $user): bool
     {
         //$user->role : KATJIB ROLE DYAL L CURRENT USER
-        return $user->role === 'manager';
-
+        //return $user->role === 'manager';
+        return in_array($user->role, ['manager', 'employee']);
+        // return if ($user->role === 'manager' || $user->role === 'employee')   both are true
     }
 
     /**
